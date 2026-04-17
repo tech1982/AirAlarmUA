@@ -1,0 +1,468 @@
+{
+  "accessEndpoint": "https://prod-28.germanywestcentral.logic.azure.com:443/workflows/7c5efe3987c546fea7bcd82feb613774",
+  "changedTime": "2024-03-13T15:24:40.6434247Z",
+  "createdTime": "2023-11-19T20:45:10.8044862Z",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "actions": {
+      "Check_if_Triggered_Alarm_contains_Kyiv_Region": {
+        "actions": {
+          "Check_if_it_is_Activate_or_Deactivate_Alarm_Alert": {
+            "actions": {
+              "Set_Teams_presence_status_to_\"Busy\"": {
+                "inputs": {
+                  "authentication": {
+                    "audience": "https://graph.microsoft.com",
+                    "type": "ManagedServiceIdentity"
+                  },
+                  "body": {
+                    "activity": "Busy",
+                    "availability": "Busy"
+                  },
+                  "method": "POST",
+                  "uri": "https://graph.microsoft.com/v1.0/users/@{variables('AlarmGroupMemberID')}/presence/setUserPreferredPresence"
+                },
+                "runAfter": {
+                  "Set_Teams_status_message_to_\"Active_Alarm\"": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "Http"
+              },
+              "Set_Teams_status_message_to_\"Active_Alarm\"": {
+                "inputs": {
+                  "authentication": {
+                    "audience": "https://graph.microsoft.com",
+                    "type": "ManagedServiceIdentity"
+                  },
+                  "body": {
+                    "statusMessage": {
+                      "message": {
+                        "content": "<pinnednote>Auto-Response: Due to an ongoing @{triggerBody()?['alarmType']} alarm in my current location, Kyiv, Ukraine, there may be delays in my responses. Your patience is appreciated.</pinnednote>",
+                        "contentType": "text"
+                      }
+                    }
+                  },
+                  "headers": {
+                    "Content-Type": "application/json"
+                  },
+                  "method": "POST",
+                  "uri": "https://graph.microsoft.com/beta/users/@{variables('AlarmGroupMemberID')}/presence/setStatusMessage"
+                },
+                "runAfter": {},
+                "type": "Http"
+              }
+            },
+            "description": "Activate - means alarm just started, Deactivate - means alarm is over and ended.",
+            "else": {
+              "actions": {
+                "Check_if_Deactivate_alarm_has_happened_within_working_hours_(UTC)": {
+                  "actions": {
+                    "Restore_Teams_presence_status_after_alarm_is_over": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "https://graph.microsoft.com",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "POST",
+                        "uri": "https://graph.microsoft.com/v1.0/users/@{variables('AlarmGroupMemberID')}/presence/clearUserPreferredPresence"
+                      },
+                      "runAfter": {
+                        "Set_Teams_status_message_to_an_\"Inactive_Alarm\"_status": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Http"
+                    },
+                    "Set_Teams_status_message_to_an_\"Inactive_Alarm\"_status": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "https://graph.microsoft.com",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "body": {
+                          "statusMessage": {
+                            "message": {
+                              "content": "@{triggerBody()?['alarmType']} alarm is over.",
+                              "contentType": "text"
+                            }
+                          }
+                        },
+                        "method": "POST",
+                        "uri": "https://graph.microsoft.com/v1.0/users/@{variables('AlarmGroupMemberID')}/presence/setStatusMessage"
+                      },
+                      "runAfter": {},
+                      "type": "Http"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Set_Teams_presence_status_to_offline_when_out-of-business_hours": {
+                        "inputs": {
+                          "authentication": {
+                            "audience": "https://graph.microsoft.com",
+                            "type": "ManagedServiceIdentity"
+                          },
+                          "body": {
+                            "activity": "Away",
+                            "availability": "Away"
+                          },
+                          "method": "POST",
+                          "uri": "https://graph.microsoft.com/v1.0/users/@{variables('AlarmGroupMemberID')}/presence/setUserPreferredPresence"
+                        },
+                        "runAfter": {
+                          "Set_Teams_status_message_to_a_regular_\"Note_status\"_when_out-of-business_hours": [
+                            "Succeeded"
+                          ]
+                        },
+                        "type": "Http"
+                      },
+                      "Set_Teams_status_message_to_a_regular_\"Note_status\"_when_out-of-business_hours": {
+                        "inputs": {
+                          "authentication": {
+                            "audience": "https://graph.microsoft.com",
+                            "type": "ManagedServiceIdentity"
+                          },
+                          "body": {
+                            "statusMessage": {
+                              "message": {
+                                "content": "@{triggerBody()?['alarmType']} alarm is over.",
+                                "contentType": "text"
+                              }
+                            }
+                          },
+                          "headers": {
+                            "Content-Type": "application/json"
+                          },
+                          "method": "POST",
+                          "uri": "https://graph.microsoft.com/v1.0/users/@{variables('AlarmGroupMemberID')}/presence/setStatusMessage"
+                        },
+                        "runAfter": {},
+                        "type": "Http"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "greater": [
+                          "@int(formatDateTime(triggerBody()?['createdAt'], 'HH'))",
+                          "@variables('Start of working hours (UTC)')"
+                        ]
+                      },
+                      {
+                        "less": [
+                          "@int(formatDateTime(triggerBody()?['createdAt'], 'HH'))",
+                          "@variables('End of working hours (UTC)')"
+                        ]
+                      }
+                    ]
+                  },
+                  "runAfter": {},
+                  "type": "If"
+                }
+              }
+            },
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@triggerBody()?['status']",
+                    "Activate"
+                  ]
+                }
+              ]
+            },
+            "runAfter": {},
+            "type": "If"
+          }
+        },
+        "description": "regionId=31 means it is Kyiv region",
+        "else": {
+          "actions": {
+            "TBD._No_action": {
+              "inputs": {
+                "name": "RegionCode",
+                "value": 31
+              },
+              "runAfter": {},
+              "type": "SetVariable"
+            }
+          }
+        },
+        "expression": {
+          "and": [
+            {
+              "equals": [
+                "@triggerBody()?['regionId']",
+                "@variables('RegionCode')"
+              ]
+            }
+          ]
+        },
+        "runAfter": {
+          "Define_\"End_of_working_hours\"_(UTC)": [
+            "Succeeded"
+          ]
+        },
+        "type": "If"
+      },
+      "Define_\"Alarm_Group_ID\"": {
+        "inputs": {
+          "variables": [
+            {
+              "name": "AlarmGroupID",
+              "type": "string"
+            }
+          ]
+        },
+        "runAfter": {
+          "Define_\"Alarm_Group_Name\"": [
+            "Succeeded"
+          ]
+        },
+        "type": "InitializeVariable"
+      },
+      "Define_\"Alarm_Group_Member_ID\"": {
+        "inputs": {
+          "variables": [
+            {
+              "name": "AlarmGroupMemberID",
+              "type": "string",
+              "value": "ee348451-b758-4394-8823-336bb9ac8e2a"
+            }
+          ]
+        },
+        "runAfter": {
+          "Define_\"Alarm_Group_ID\"": [
+            "Succeeded"
+          ]
+        },
+        "type": "InitializeVariable"
+      },
+      "Define_\"Alarm_Group_Name\"": {
+        "inputs": {
+          "variables": [
+            {
+              "name": "AlarmGroupName",
+              "type": "string",
+              "value": "Alarms in UA"
+            }
+          ]
+        },
+        "runAfter": {},
+        "type": "InitializeVariable"
+      },
+      "Define_\"End_of_working_hours\"_(UTC)": {
+        "inputs": {
+          "variables": [
+            {
+              "name": "End of working hours (UTC)",
+              "type": "integer",
+              "value": 21
+            }
+          ]
+        },
+        "runAfter": {
+          "Define_\"Start_of_working_hours\"_(UTC)": [
+            "Succeeded"
+          ]
+        },
+        "type": "InitializeVariable"
+      },
+      "Define_\"Start_of_working_hours\"_(UTC)": {
+        "inputs": {
+          "variables": [
+            {
+              "name": "Start of working hours (UTC)",
+              "type": "integer",
+              "value": 12
+            }
+          ]
+        },
+        "runAfter": {
+          "Define_Region_Code": [
+            "Succeeded"
+          ]
+        },
+        "type": "InitializeVariable"
+      },
+      "Define_Region_Code": {
+        "description": "Region = 31 means Kyiv",
+        "inputs": {
+          "variables": [
+            {
+              "name": "RegionCode",
+              "type": "integer",
+              "value": 31
+            }
+          ]
+        },
+        "runAfter": {
+          "Define_\"Alarm_Group_Member_ID\"": [
+            "Succeeded"
+          ]
+        },
+        "type": "InitializeVariable"
+      }
+    },
+    "contentVersion": "1.0.0.0",
+    "outputs": {},
+    "parameters": {},
+    "triggers": {
+      "manual": {
+        "description": "https://api.ukrainealarm.com/swagger/index.html",
+        "inputs": {
+          "schema": {
+            "properties": {
+              "alarmType": {
+                "type": "string"
+              },
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "regionId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "kind": "Http",
+        "type": "Request"
+      }
+    }
+  },
+  "endpointsConfiguration": {
+    "connector": {
+      "outgoingIpAddresses": [
+        {
+          "address": "51.116.158.97"
+        },
+        {
+          "address": "51.116.236.78"
+        },
+        {
+          "address": "51.116.155.80/28"
+        },
+        {
+          "address": "51.116.158.96/27"
+        },
+        {
+          "address": "20.52.93.80/28"
+        },
+        {
+          "address": "20.52.93.96/27"
+        },
+        {
+          "address": "20.113.17.89"
+        },
+        {
+          "address": "20.79.226.84"
+        }
+      ]
+    },
+    "workflow": {
+      "accessEndpointIpAddresses": [
+        {
+          "address": "98.67.210.83"
+        },
+        {
+          "address": "98.67.210.94"
+        },
+        {
+          "address": "98.67.210.49"
+        },
+        {
+          "address": "98.67.144.141"
+        },
+        {
+          "address": "98.67.146.59"
+        },
+        {
+          "address": "98.67.145.222"
+        },
+        {
+          "address": "98.67.146.65"
+        },
+        {
+          "address": "98.67.146.238"
+        }
+      ],
+      "outgoingIpAddresses": [
+        {
+          "address": "20.113.11.85"
+        },
+        {
+          "address": "20.113.8.64"
+        },
+        {
+          "address": "98.67.210.79"
+        },
+        {
+          "address": "98.67.210.78"
+        },
+        {
+          "address": "98.67.210.85"
+        },
+        {
+          "address": "98.67.210.84"
+        },
+        {
+          "address": "98.67.210.14"
+        },
+        {
+          "address": "98.67.210.24"
+        },
+        {
+          "address": "98.67.144.136"
+        },
+        {
+          "address": "98.67.144.122"
+        },
+        {
+          "address": "98.67.145.221"
+        },
+        {
+          "address": "98.67.144.207"
+        },
+        {
+          "address": "98.67.146.88"
+        },
+        {
+          "address": "98.67.146.81"
+        },
+        {
+          "address": "98.67.146.51"
+        },
+        {
+          "address": "98.67.145.122"
+        },
+        {
+          "address": "98.67.146.229"
+        },
+        {
+          "address": "98.67.146.218"
+        }
+      ]
+    }
+  },
+  "id": "/subscriptions/e2668da5-33b1-4212-992d-5f08925030ab/resourceGroups/AirAlarmUA/providers/Microsoft.Logic/workflows/airalarmua-to-teams-status",
+  "identity": {
+    "principalId": "0ee06f6d-4240-4e00-8c9f-1f38afceee28",
+    "tenantId": "59e1d908-223a-4409-a1d0-8d01ce55d927",
+    "type": "SystemAssigned"
+  },
+  "location": "germanywestcentral",
+  "name": "airalarmua-to-teams-status",
+  "parameters": {},
+  "provisioningState": "Succeeded",
+  "resourceGroup": "AirAlarmUA",
+  "state": "Disabled",
+  "type": "Microsoft.Logic/workflows",
+  "version": "08584912634048395503"
+}
